@@ -61,11 +61,6 @@ const App: React.FC = () => {
   const handleGenerate = async () => {
     if (!videoFile) return;
 
-    // Warning for large files due to browser limitations
-    if (videoFile.size > 25 * 1024 * 1024) {
-      setErrorMsg("Warning: File is large (>25MB). Browser processing may be slow or fail depending on memory.");
-    }
-
     try {
       setProcessingState(ProcessingState.GENERATING);
       setErrorMsg(null);

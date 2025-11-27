@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type, Schema } from "@google/genai";
 import { Subtitle } from "../types";
 
-// Helper to convert File to Base64
+// Helper to convert File to Base64 (for small files)
 const fileToGenerativePart = async (file: File) => {
   const base64EncodedDataPromise = new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -61,8 +61,47 @@ export const generateSubtitles = async (file: File, targetLanguage?: string): Pr
     },
   };
 
+  let uploadedFileName: string | null = null;
+
   try {
-    const mediaPart = await fileToGenerativePart(file);
+    let mediaPart;
+
+    // Smart Upload Strategy:
+    // For small files (< 20MB), use inline Base64 which is faster and doesn't require quota management.
+    // For large files (up to 10GB+), use the Files API.
+    if (file.size < 20 * 1024 * 1024) {
+      mediaPart = await fileToGenerativePart(file);
+    } else {
+      console.log("Large file detected, uploading via Files API...");
+      
+      const uploadResponse = await ai.files.upload({
+        file: file,
+        config: { 
+          displayName: file.name, 
+          mimeType: file.type 
+        }
+      });
+
+      uploadedFileName = uploadResponse.file.name;
+      let fileState = uploadResponse.file.state;
+
+      // Poll until the file is active
+      while (fileState === 'PROCESSING') {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        const freshFile = await ai.files.get({ name: uploadedFileName });
+        fileState = freshFile.file.state;
+        if (fileState === 'FAILED') {
+          throw new Error("File processing failed on Gemini servers.");
+        }
+      }
+
+      mediaPart = {
+        fileData: {
+          fileUri: uploadResponse.file.uri,
+          mimeType: uploadResponse.file.mimeType,
+        },
+      };
+    }
 
     let prompt = `
       Analyze the audio in this file (video or audio) and generate accurate subtitles. 
@@ -142,5 +181,15 @@ export const generateSubtitles = async (file: File, targetLanguage?: string): Pr
     }
 
     throw new Error(userMessage);
+  } finally {
+    // Cleanup: Delete the file from Gemini storage if it was uploaded
+    if (uploadedFileName) {
+      try {
+        await ai.files.delete({ name: uploadedFileName });
+        console.log(`Cleaned up file: ${uploadedFileName}`);
+      } catch (cleanupError) {
+        console.error("Failed to delete remote file:", cleanupError);
+      }
+    }
   }
 };
