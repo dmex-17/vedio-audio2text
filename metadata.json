@@ -1,0 +1,5 @@
+{
+  "name": "AutoSub - AI Video Subtitler",
+  "description": "Automatically generate and extract subtitles from videos using Gemini 2.5 Flash.",
+  "requestFramePermissions": []
+}
