@@ -23,7 +23,7 @@ const fileToGenerativePart = async (file: File) => {
   };
 };
 
-export const generateSubtitles = async (file: File): Promise<Subtitle[]> => {
+export const generateSubtitles = async (file: File, targetLanguage?: string): Promise<Subtitle[]> => {
   const apiKey = process.env.API_KEY;
   if (!apiKey) {
     throw new Error("API Key is missing. Please check your environment configuration.");
@@ -52,6 +52,10 @@ export const generateSubtitles = async (file: File): Promise<Subtitle[]> => {
           type: Type.STRING,
           description: "The transcribed text for this segment.",
         },
+        translation: {
+          type: Type.STRING,
+          description: "The translated text for this segment (if a target language was requested).",
+        }
       },
       required: ["startTime", "endTime", "text"],
     },
@@ -60,13 +64,20 @@ export const generateSubtitles = async (file: File): Promise<Subtitle[]> => {
   try {
     const mediaPart = await fileToGenerativePart(file);
 
-    const prompt = `
+    let prompt = `
       Analyze the audio in this file (video or audio) and generate accurate subtitles. 
       Transcribe the spoken words faithfully. 
-      Detect the language automatically (e.g., Chinese, English).
+      Detect the language automatically.
       Break the subtitles into natural phrasing segments.
       Ensure the timestamps are precise.
     `;
+
+    if (targetLanguage && targetLanguage !== 'Original') {
+      prompt += `
+        Additionally, translate the transcribed text into ${targetLanguage}.
+        Populate the 'translation' field in the JSON response with this translation.
+      `;
+    }
 
     const response = await ai.models.generateContent({
       model,
@@ -81,15 +92,55 @@ export const generateSubtitles = async (file: File): Promise<Subtitle[]> => {
     });
 
     const jsonText = response.text;
+    
     if (!jsonText) {
-      throw new Error("No response text generated from Gemini.");
+      // Check for safety blocks or other finish reasons if available in the error context
+      const finishReason = response.candidates?.[0]?.finishReason;
+      if (finishReason && finishReason !== 'STOP') {
+         throw new Error(`Generation blocked. Reason: ${finishReason}`);
+      }
+      throw new Error("The model returned an empty response.");
     }
 
-    const subtitles: Subtitle[] = JSON.parse(jsonText);
-    return subtitles;
+    // Sanitize: Sometimes models wrap JSON in markdown blocks despite configuration
+    const cleanedJson = jsonText.replace(/```json\n?|```/g, '').trim();
 
-  } catch (error) {
-    console.error("Error generating subtitles:", error);
-    throw error;
+    try {
+      const subtitles: Subtitle[] = JSON.parse(cleanedJson);
+      return subtitles;
+    } catch (parseError) {
+      console.error("JSON Parse Error:", parseError);
+      console.log("Raw Response:", jsonText);
+      throw new Error("Failed to parse the subtitle data. The model response was malformed.");
+    }
+
+  } catch (error: any) {
+    console.error("Gemini Service Error:", error);
+
+    // Provide more specific user feedback based on common API errors
+    let userMessage = "An unexpected error occurred while generating subtitles.";
+
+    if (error.message) {
+      const msg = error.message.toLowerCase();
+      
+      if (msg.includes('401') || msg.includes('api key')) {
+        userMessage = "Authentication failed. Please check if your API Key is valid.";
+      } else if (msg.includes('403') || msg.includes('permission')) {
+        userMessage = "Access denied. Your API Key might not have permissions for this model.";
+      } else if (msg.includes('429') || msg.includes('quota') || msg.includes('resource exhausted')) {
+        userMessage = "Rate limit exceeded. Please wait a moment before trying again.";
+      } else if (msg.includes('503') || msg.includes('overloaded')) {
+        userMessage = "The AI service is currently overloaded. Please try again in a few seconds.";
+      } else if (msg.includes('safety') || msg.includes('blocked')) {
+        userMessage = "The content was blocked by safety filters.";
+      } else if (msg.includes('fetch') || msg.includes('network')) {
+        userMessage = "Network error. Please check your internet connection.";
+      } else {
+        // Fallback: pass through the original error message if it's somewhat readable
+        userMessage = `Generation failed: ${error.message}`;
+      }
+    }
+
+    throw new Error(userMessage);
   }
 };

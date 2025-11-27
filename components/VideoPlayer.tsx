@@ -75,13 +75,19 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
         onLoadedMetadata={handleLoadedMetadata}
       />
       
-      {/* Subtitle Overlay (Only for video, or centered for audio?) */}
-      {/* For audio, we might still want to see the active text clearly, let's keep it but adjust position if needed */}
+      {/* Subtitle Overlay */}
       {currentSubtitle && (
         <div className={`absolute left-0 right-0 px-8 text-center pointer-events-none transition-opacity duration-200 ${isAudio ? 'bottom-24' : 'bottom-16'}`}>
-          <span className="inline-block bg-black/60 backdrop-blur-sm text-white text-lg md:text-xl px-4 py-2 rounded-lg shadow-lg">
-            {currentSubtitle.text}
-          </span>
+          <div className="inline-flex flex-col items-center bg-black/60 backdrop-blur-sm rounded-lg shadow-lg px-4 py-2">
+            <span className="text-white text-lg md:text-xl font-medium">
+              {currentSubtitle.text}
+            </span>
+            {currentSubtitle.translation && (
+              <span className="text-blue-200 text-base md:text-lg mt-1">
+                {currentSubtitle.translation}
+              </span>
+            )}
+          </div>
         </div>
       )}
     </div>

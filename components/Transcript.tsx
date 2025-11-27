@@ -43,7 +43,7 @@ const Transcript: React.FC<TranscriptProps> = ({ subtitles, currentTime, onSubti
     return (
       <div className="h-full flex flex-col items-center justify-center text-slate-500 p-8 text-center border-2 border-dashed border-slate-700 rounded-xl">
         <p>No subtitles generated yet.</p>
-        <p className="text-sm mt-2">Upload a video and click "Generate Subtitles".</p>
+        <p className="text-sm mt-2">Upload a file and click "Generate Subtitles".</p>
       </div>
     );
   }
@@ -82,6 +82,11 @@ const Transcript: React.FC<TranscriptProps> = ({ subtitles, currentTime, onSubti
                 <p className={`text-sm leading-relaxed ${isActive ? 'text-white font-medium' : 'text-slate-300 group-hover:text-slate-200'}`}>
                   {sub.text}
                 </p>
+                {sub.translation && (
+                  <p className={`text-sm leading-relaxed mt-1 ${isActive ? 'text-blue-200' : 'text-slate-400 group-hover:text-slate-300'}`}>
+                    {sub.translation}
+                  </p>
+                )}
               </div>
               <div className={`opacity-0 group-hover:opacity-100 transition-opacity ${isActive ? 'opacity-100' : ''}`}>
                  <PlayIcon className="w-4 h-4 text-slate-400" />

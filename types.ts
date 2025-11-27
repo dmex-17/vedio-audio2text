@@ -2,6 +2,7 @@ export interface Subtitle {
   startTime: number;
   endTime: number;
   text: string;
+  translation?: string; // Optional translation field
 }
 
 export enum ProcessingState {
